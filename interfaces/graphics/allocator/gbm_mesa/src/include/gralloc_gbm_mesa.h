@@ -76,7 +76,8 @@ bool gralloc_gm_get_blob_backing_size(uint32_t android_format, uint32_t width, u
  *   Cb  offset S * height,                 stride S/2, (height + 1) / 2 rows
  *   Cr  offset S * height + S/2 * ((height + 1) / 2) after Cb, stride S/2
  *
- * S is the stride of the backing buffer. Returns false for any other format.
+ * S is the stride of the backing buffer. A YV12 buffer is the same with the Cr
+ * plane before the Cb plane. Returns false for any other format.
  */
 bool gralloc_gm_get_yuv420_backing_size(uint32_t android_format, uint32_t width, uint32_t height,
                                         uint32_t *backing_width, uint32_t *backing_height);

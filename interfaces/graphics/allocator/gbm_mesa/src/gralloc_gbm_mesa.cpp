@@ -104,8 +104,7 @@ uint32_t gralloc_gm_android_format_to_gbm_format(uint32_t android_format)
         fmt = GBM_FORMAT_R16;
         break;
     case HAL_PIXEL_FORMAT_YV12:
-        /* YV12 is planar, but must be a single buffer so ask for GR88 */
-        fmt = GBM_FORMAT_GR88;
+        fmt = GBM_FORMAT_YVU420;
         break;
     case HAL_PIXEL_FORMAT_Y8:
         fmt = GBM_FORMAT_R8;
@@ -334,7 +333,7 @@ bool gralloc_gm_get_blob_backing_size(uint32_t android_format, uint32_t width, u
 
 bool gralloc_gm_get_yuv420_backing_size(uint32_t android_format, uint32_t width, uint32_t height,
                                         uint32_t *backing_width, uint32_t *backing_height) {
-    if (android_format != HAL_PIXEL_FORMAT_YCbCr_420_888)
+    if (android_format != HAL_PIXEL_FORMAT_YCbCr_420_888 && android_format != HAL_PIXEL_FORMAT_YV12)
         return false;
 
     /* The stride of the chroma planes is half of it, which is to be a multiple of 16. */
@@ -406,15 +405,6 @@ int32_t gralloc_allocate(const struct gralloc_buffer_desc *desc, int32_t *out_st
         height = ALIGN(MAX(handle->height, 64), 16);
     }
 
-    /*
-     * For YV12, we request GR88, so halve the width since we're getting
-     * 16bpp. Then increase the height by 1.5 for the U and V planes.
-     */
-    if (handle->format == HAL_PIXEL_FORMAT_YV12) {
-        width = ALIGN(handle->width, 32) / 2;
-        height += ALIGN(handle->height, 2) / 2;
-    }
-
     /* A BLOB is created as a 2D buffer, see GRALLOC_BLOB_ROW_BYTES. */
     uint32_t blob_width, blob_height;
     bool is_blob = gralloc_gm_get_blob_backing_size(handle->format, handle->width, handle->height,
@@ -424,7 +414,7 @@ int32_t gralloc_allocate(const struct gralloc_buffer_desc *desc, int32_t *out_st
         height = blob_height;
     }
 
-    /* A YCbCr_420_888 is created as a single R8 buffer, see gralloc_gm_get_yuv420_backing_size(). */
+    /* A YCbCr_420_888 or YV12 is created as a single R8 buffer, see gralloc_gm_get_yuv420_backing_size(). */
     uint32_t yuv_width, yuv_height;
     if (gralloc_gm_get_yuv420_backing_size(handle->format, handle->width, handle->height,
                                            &yuv_width, &yuv_height)) {
@@ -620,11 +610,12 @@ int gralloc_gbm_bo_lock_ycbcr(buffer_handle_t handle,
         ycbcr->chroma_step = 2;
         break;
     case HAL_PIXEL_FORMAT_YV12:
-        ystride = hnd->width;
-        cstride = ALIGN(ystride / 2, 16);
+        ystride = hnd->stride;
+        cstride = ystride / 2;
         ycbcr->y = addr;
         ycbcr->cr = (unsigned char *)addr + ystride * hnd->height;
-        ycbcr->cb = (unsigned char *)addr + ystride * hnd->height + cstride * hnd->height / 2;
+        ycbcr->cb = (unsigned char *)addr + ystride * hnd->height +
+                    cstride * DIV_ROUND_UP(hnd->height, 2);
         ycbcr->ystride = ystride;
         ycbcr->cstride = cstride;
         ycbcr->chroma_step = 1;
@@ -720,12 +711,6 @@ int gralloc_gm_buffer_import(buffer_handle_t buffer_handle) {
     if (handle->usage & GRALLOC_USAGE_CURSOR) {
         data.width = ALIGN(MAX(handle->width, 64), 16);
         data.height = ALIGN(MAX(handle->height, 64), 16);
-    }
-
-    /* Adjust the width and height for a GBM GR88 buffer */
-    if (handle->format == HAL_PIXEL_FORMAT_YV12) {
-        data.width = ALIGN(handle->width, 32) / 2;
-        data.height = handle->height + ALIGN(handle->height, 2) / 2;
     }
 
     uint32_t blob_width, blob_height;

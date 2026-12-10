@@ -375,9 +375,12 @@ int32_t GbmMesaMapperV5::getStandardMetadata(buffer_handle_t handle, F&& provide
             const int64_t offsets[] = {0, stride * hnd->height,
                                        stride * hnd->height + chromaSize};
             const int64_t sizes[] = {stride * hnd->height, chromaSize, chromaSize};
+            const bool yv12 = hnd->format == static_cast<uint32_t>(PixelFormat::YV12);
             const ExtendableType types[] = {android::gralloc4::PlaneLayoutComponentType_Y,
-                                            android::gralloc4::PlaneLayoutComponentType_CB,
-                                            android::gralloc4::PlaneLayoutComponentType_CR};
+                                            yv12 ? android::gralloc4::PlaneLayoutComponentType_CR
+                                                 : android::gralloc4::PlaneLayoutComponentType_CB,
+                                            yv12 ? android::gralloc4::PlaneLayoutComponentType_CB
+                                                 : android::gralloc4::PlaneLayoutComponentType_CR};
             for (size_t plane = 0; plane < 3; plane++) {
                 const int32_t subsampling = plane == 0 ? 1 : 2;
                 planeLayouts.push_back({
